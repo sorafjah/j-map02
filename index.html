@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Japan Interactive Map</title>
+    <style>
+        :root {
+            --bg-color: #f4f6f9;
+            --text-color: #333;
+            --accent-color: #3b82f6;
+            /* Modern Blue */
+            --accent-hover: #2563eb;
+            --map-base: #cbd5e1;
+            --map-hover: #fbbf24;
+            /* Amber */
+            --panel-bg: #ffffff;
+            --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.1);
+            --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.1);
+            --font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: var(--font-family);
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        header {
+            background-color: var(--panel-bg);
+            padding: 1rem 2rem;
+            box-shadow: var(--shadow-sm);
+            text-align: center;
+            z-index: 10;
+        }
+
+        h1 {
+            margin: 0;
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--accent-color);
+            letter-spacing: 0.05em;
+        }
+
+        main {
+            flex: 1;
+            display: flex;
+            flex-direction: row;
+            max-width: 1200px;
+            width: 100%;
+            margin: 2rem auto;
+            padding: 0 1rem;
+            gap: 2rem;
+            box-sizing: border-box;
+        }
+
+        /* Map Section */
+        #map-container {
+            flex: 2;
+            background: var(--panel-bg);
+            border-radius: 1rem;
+            box-shadow: var(--shadow-md);
+            padding: 2rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 400px;
+        }
+
+        svg {
+            width: 100%;
+            height: auto;
+            max-height: 600px;
+            overflow: visible;
+        }
+
+        .prefecture {
+            fill: var(--map-base);
+            stroke: #fff;
+            stroke-width: 0.15;
+            cursor: pointer;
+            transition: fill 0.2s ease, transform 0.1s ease;
+        }
+
+        .prefecture:hover {
+            fill: var(--map-hover);
+            transform: translateY(-0.1px);
+        }
+
+        .prefecture.active {
+            fill: var(--accent-color);
+        }
+
+        /* Outline Text (Labels) */
+        text {
+            font-size: 0.4px;
+            fill: #fff;
+            pointer-events: none;
+            text-anchor: middle;
+            dominant-baseline: middle;
+            font-weight: bold;
+            display: none;
+            /* Show only on large enough items or specific zoom */
+        }
+
+        @media (min-width: 1024px) {
+            text {
+                display: block;
+            }
+        }
+
+        /* Details Panel */
+        #details-panel {
+            flex: 1;
+            background: var(--panel-bg);
+            border-radius: 1rem;
+            box-shadow: var(--shadow-md);
+            padding: 2rem;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            justify-content: flex-start;
+            transition: all 0.3s ease;
+        }
+
+        .panel-placeholder {
+            color: #94a3b8;
+            text-align: center;
+            width: 100%;
+            margin-top: 50%;
+            transform: translateY(-50%);
+        }
+
+        .details-content {
+            width: 100%;
+            display: none;
+            animation: fadeIn 0.3s ease;
+        }
+
+        .details-content.visible {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .pref-name {
+            font-size: 2rem;
+            font-weight: 800;
+            color: var(--text-color);
+            margin-bottom: 0.5rem;
+            border-bottom: 4px solid var(--accent-color);
+            display: inline-block;
+            padding-bottom: 0.2rem;
+        }
+
+        .section-title {
+            font-size: 1rem;
+            color: #64748b;
+            margin-top: 1.5rem;
+            margin-bottom: 0.5rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            font-weight: 600;
+        }
+
+        .goods-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        .badge {
+            background-color: #eff6ff;
+            color: var(--accent-color);
+            padding: 0.5rem 1rem;
+            border-radius: 2rem;
+            font-weight: 600;
+            font-size: 0.9rem;
+            border: 1px solid #bfdbfe;
+        }
+
+        .btn-google {
+            display: inline-flex;
+            align-items: center;
+            margin-top: 2rem;
+            background-color: var(--accent-color);
+            color: white;
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            text-decoration: none;
+            font-weight: 600;
+            transition: background-color 0.2s;
+        }
+
+        .btn-google:hover {
+            background-color: var(--accent-hover);
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            main {
+                flex-direction: column;
+            }
+
+            #map-container {
+                min-height: 300px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <h1>Japan Inquiry App</h1>
+    </header>
+
+    <main>
+        <div id="map-container">
+            <!-- SVG will be injected here -->
+            <svg id="japan-map" viewBox="0 0 16 16" preserveAspectRatio="xMidYMid meet"></svg>
+        </div>
+
+        <div id="details-panel">
+            <div class="panel-placeholder" id="placeholder">
+                <p>Select a prefecture on the map<br>to view details.</p>
+            </div>
+            <div class="details-content" id="content">
+                <div class="pref-name" id="pref-name">Tokyo</div>
+
+                <div class="section-title">Specialties</div>
+                <div class="goods-list" id="goods-list">
+                    <!-- badges -->
+                </div>
+
+                <a href="#" target="_blank" class="btn-google" id="google-link">
+                    View on Google Maps &rarr;
+                </a>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // Data Structure
+        const prefData = {
+            "北海道": { goods: ["カニ", "ジャガイモ", "メロン", "ラーメン", "ジンギスカン"] },
+            "青森県": { goods: ["リンゴ", "ニンニク", "マグロ"] },
+            "岩手県": { goods: ["わんこそば", "盛岡冷麺", "南部鉄器"] },
+            "宮城県": { goods: ["牛タン", "笹かまぼこ", "ずんだ餅"] },
+            "秋田県": { goods: ["きりたんぽ", "稲庭うどん", "比内地鶏"] },
+            "山形県": { goods: ["サクランボ", "米沢牛", "ラ・フランス"] },
+            "福島県": { goods: ["喜多方ラーメン", "桃", "赤べこ"] },
+            "茨城県": { goods: ["納豆", "メロン", "アンコウ"] },
+            "栃木県": { goods: ["餃子", "イチゴ", "湯波"] },
+            "群馬県": { goods: ["こんにゃく", "温泉饅頭", "焼きまんじゅう"] },
+            "埼玉県": { goods: ["草加せんべい", "深谷ねぎ", "狭山茶"] },
+            "千葉県": { goods: ["落花生", "梨", "海苔"] },
+            "東京都": { goods: ["もんじゃ焼き", "東京ばな奈", "江戸切子"] },
+            "神奈川県": { goods: ["シウマイ", "中華街", "鳩サブレー"] },
+            "新潟県": { goods: ["コシヒカリ", "日本酒", "笹団子"] },
+            "富山県": { goods: ["ホタルイカ", "寒ブリ", "ます寿司"] },
+            "石川県": { goods: ["金箔", "加賀野菜", "能登牛"] },
+            "福井県": { goods: ["越前ガニ", "おろしそば", "羽二重餅"] },
+            "山梨県": { goods: ["ほうとう", "信玄餅", "ワイン"] },
+            "長野県": { goods: ["信州そば", "おやき", "野沢菜"] },
+            "岐阜県": { goods: ["飛騨牛", "栗きんとん", "五平餅"] },
+            "静岡県": { goods: ["お茶", "うなぎ", "わさび"] },
+            "愛知県": { goods: ["味噌カツ", "手羽先", "ひつまぶし"] },
+            "三重県": { goods: ["松阪牛", "伊勢うどん", "赤福"] },
+            "滋賀県": { goods: ["近江牛", "鮒寿司", "信楽焼"] },
+            "京都府": { goods: ["八ツ橋", "湯豆腐", "京漬物"] },
+            "大阪府": { goods: ["たこ焼き", "お好み焼き", "豚まん"] },
+            "兵庫県": { goods: ["神戸牛", "明石焼き", "日本酒"] },
+            "奈良県": { goods: ["柿の葉寿司", "奈良漬", "そうめん"] },
+            "和歌山県": { goods: ["みかん", "梅干し", "和歌山ラーメン"] },
+            "鳥取県": { goods: ["梨", "カニ", "らっきょう"] },
+            "島根県": { goods: ["出雲そば", "しじみ", "ぜんざい"] },
+            "岡山県": { goods: ["桃", "マスカット", "きびだんご"] },
+            "広島県": { goods: ["牡蠣", "お好み焼き", "もみじ饅頭"] },
+            "山口県": { goods: ["フグ", "瓦そば", "外郎"] },
+            "徳島県": { goods: ["すだち", "阿波尾鶏", "徳島ラーメン"] },
+            "香川県": { goods: ["讃岐うどん", "骨付鳥", "オリーブ"] },
+            "愛媛県": { goods: ["みかん", "鯛めし", "今治タオル"] },
+            "高知県": { goods: ["カツオのたたき", "柚子", "文旦"] },
+            "福岡県": { goods: ["明太子", "博多ラーメン", "あまおう"] },
+            "佐賀県": { goods: ["佐賀牛", "有田焼", "呼子のイカ"] },
+            "長崎県": { goods: ["カステラ", "チャンポン", "佐世保バーガー"] },
+            "熊本県": { goods: ["馬刺し", "からし蓮根", "いきなり団子"] },
+            "大分県": { goods: ["とり天", "関アジ・関サバ", "カボス"] },
+            "宮崎県": { goods: ["マンゴー", "チキン南蛮", "地鶏"] },
+            "鹿児島県": { goods: ["黒豚", "さつま揚げ", "焼酎"] },
+            "沖縄県": { goods: ["ゴーヤチャンプルー", "サーターアンダギー", "泡盛"] }
+        };
+
+        // Schematic Map Layout (Grid Coordinates)
+        // Format: [name, x, y, width, height] (16x16 grid rough)
+        // This is a manual approximation of a "Tile Map" to capture the shape.
+        const mapLayout = [
+            ["北海道", 12, 1, 3, 2],
+            ["青森県", 11, 3.5, 2, 1],
+            ["秋田県", 10, 4.5, 1, 1], ["岩手県", 11, 4.5, 1, 1],
+            ["山形県", 10, 5.5, 1, 1], ["宮城県", 11, 5.5, 1, 1],
+            ["新潟県", 9, 5.5, 1, 1.5], ["福島県", 10, 6.5, 2, 1],
+            ["石川県", 8, 5, 1, 1], ["富山県", 8, 6, 1, 0.5],
+            ["福井県", 7, 6.5, 1, 0.5], ["長野県", 8.5, 6.5, 1.5, 1], ["群馬県", 10, 7.5, 1, 0.5], ["栃木県", 11, 7.5, 1, 1],
+            ["岐阜県", 7.5, 7, 1, 1], ["山梨県", 9, 7.5, 1, 0.5], ["埼玉県", 10, 8, 1, 0.5], ["茨城県", 11, 8.5, 1, 0.5],
+            ["愛知県", 7.5, 8, 1, 0.5], ["静岡県", 8.5, 8, 1.5, 0.5], ["神奈川県", 10, 8.5, 1, 0.5], ["東京都", 10, 8.5, 0.5, 0.5], ["千葉県", 11, 9, 1, 0.5],
+            // Kansai (Shifted Left)
+            ["京都府", 6.5, 7, 1, 1], ["滋賀県", 7, 7.5, 0.5, 0.5],
+            ["兵庫県", 5.5, 7, 1, 1], ["大阪府", 6.5, 8, 0.5, 0.5], ["奈良県", 6.5, 8.5, 0.5, 0.5], ["三重県", 7, 8, 0.5, 1], ["和歌山県", 6, 8.5, 1, 0.5],
+            // Chugoku
+            ["鳥取県", 4.5, 7, 1, 0.5], ["岡山県", 4.5, 7.5, 1, 0.5],
+            ["島根県", 3.5, 7, 1, 0.5], ["広島県", 3.5, 7.5, 1, 0.5],
+            ["山口県", 2.5, 7.5, 1, 0.5],
+            // Shikoku
+            ["香川県", 4.5, 8.5, 1, 0.5], ["徳島県", 5.5, 8.5, 0.5, 0.5],
+            ["愛媛県", 3.5, 8.5, 1, 0.5], ["高知県", 4, 9, 1.5, 0.5],
+            // Kyushu
+            ["福岡県", 1.5, 7.5, 1, 0.5], ["大分県", 2, 8, 0.5, 0.5],
+            ["佐賀県", 1, 7.5, 0.5, 0.5], ["長崎県", 0.5, 7.5, 0.5, 1],
+            ["熊本県", 1.5, 8, 0.5, 1], ["宮崎県", 2, 8.5, 0.5, 1],
+            ["鹿児島県", 1.5, 9, 1, 0.5],
+            // Okinawa
+            ["沖縄県", 0.5, 12, 1, 0.5] // Way down
+        ];
+        // Refine Tokyo/Kanagawa position to avoid overlap
+        // Tokyo: 10, 8.5 is small. 
+        // This is a rough schematic.
+
+        // Better Layout adjustments for standard tile map visual
+        // Let's use standard rectangular logic more clearly
+        const tiles = [
+            { name: "北海道", x: 13, y: 1, w: 2, h: 2 },
+            { name: "青森県", x: 13, y: 3, w: 2, h: 1 },
+            { name: "秋田県", x: 13, y: 4, w: 1, h: 1 }, { name: "岩手県", x: 14, y: 4, w: 1, h: 1 },
+            { name: "山形県", x: 13, y: 5, w: 1, h: 1 }, { name: "宮城県", x: 14, y: 5, w: 1, h: 1 },
+            { name: "福島県", x: 14, y: 6, w: 1, h: 1 }, { name: "新潟県", x: 13, y: 6, w: 1, h: 1 },
+            { name: "群馬県", x: 13, y: 7, w: 1, h: 1 }, { name: "栃木県", x: 14, y: 7, w: 1, h: 1 },
+            { name: "茨城県", x: 15, y: 7, w: 1, h: 1 },
+            { name: "長野県", x: 12, y: 7, w: 1, h: 1 }, { name: "埼玉県", x: 13, y: 8, w: 1, h: 1 },
+            { name: "山梨県", x: 12, y: 8, w: 1, h: 1 }, { name: "東京都", x: 13, y: 9, w: 1, h: 1 }, { name: "千葉県", x: 14, y: 9, w: 1, h: 1 }, { name: "神奈川県", x: 13, y: 10, w: 1, h: 1 },
+
+            { name: "富山県", x: 11, y: 6, w: 1, h: 1 }, { name: "石川県", x: 10, y: 6, w: 1, h: 1 },
+            { name: "福井県", x: 10, y: 7, w: 1, h: 1 }, { name: "岐阜県", x: 11, y: 7, w: 1, h: 1 },
+            { name: "静岡県", x: 12, y: 9, w: 1, h: 1 }, { name: "愛知県", x: 11, y: 9, w: 1, h: 1 },
+
+            { name: "滋賀県", x: 10, y: 8, w: 1, h: 1 }, { name: "三重県", x: 10, y: 9, w: 1, h: 1 },
+            { name: "京都府", x: 9, y: 8, w: 1, h: 1 }, { name: "奈良県", x: 9, y: 9, w: 1, h: 1 }, { name: "和歌山県", x: 9, y: 10, w: 1, h: 1 },
+            { name: "大阪府", x: 8, y: 9, w: 1, h: 1 }, { name: "兵庫県", x: 7, y: 9, w: 1, h: 1 },
+
+            { name: "鳥取県", x: 6, y: 8, w: 1, h: 1 }, { name: "岡山県", x: 6, y: 9, w: 1, h: 1 },
+            { name: "島根県", x: 5, y: 8, w: 1, h: 1 }, { name: "広島県", x: 5, y: 9, w: 1, h: 1 },
+            { name: "山口県", x: 4, y: 9, w: 1, h: 1 },
+
+            { name: "香川県", x: 6, y: 11, w: 1, h: 1 }, { name: "徳島県", x: 7, y: 11, w: 1, h: 1 },
+            { name: "愛媛県", x: 5, y: 11, w: 1, h: 1 }, { name: "高知県", x: 6, y: 12, w: 1, h: 1 },
+
+            { name: "福岡県", x: 3, y: 9, w: 1, h: 1 }, { name: "大分県", x: 3, y: 10, w: 1, h: 1 },
+            { name: "佐賀県", x: 2, y: 9, w: 1, h: 1 }, { name: "長崎県", x: 1, y: 9, w: 1, h: 1 },
+            { name: "熊本県", x: 2, y: 10, w: 1, h: 1 }, { name: "宮崎県", x: 2, y: 11, w: 1, h: 1 },
+            { name: "鹿児島県", x: 1, y: 11, w: 1, h: 1 },
+
+            { name: "沖縄県", x: 0, y: 13, w: 1, h: 1 }
+        ];
+
+        const mapContainer = document.getElementById('japan-map');
+
+        // Generate Map
+        tiles.forEach(tile => {
+            const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+
+            const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+            rect.setAttribute("x", tile.x);
+            rect.setAttribute("y", tile.y);
+            rect.setAttribute("width", tile.w - 0.1); // gap
+            rect.setAttribute("height", tile.h - 0.1);
+            rect.setAttribute("rx", 0.1); // rounded corners
+            rect.setAttribute("ry", 0.1);
+            rect.setAttribute("class", "prefecture");
+            rect.setAttribute("data-name", tile.name);
+
+            const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+            text.setAttribute("x", tile.x + tile.w / 2 - 0.05);
+            text.setAttribute("y", tile.y + tile.h / 2 - 0.05);
+            text.textContent = tile.name.replace(/[都府県]/g, ''); // Short name
+
+            g.appendChild(rect);
+            g.appendChild(text);
+            g.addEventListener('click', () => selectPrefecture(tile.name));
+
+            mapContainer.appendChild(g);
+        });
+
+        // Interaction Logic
+        const placeholder = document.getElementById('placeholder');
+        const content = document.getElementById('content');
+        const prefNameEl = document.getElementById('pref-name');
+        const goodsListEl = document.getElementById('goods-list');
+        const googleLinkEl = document.getElementById('google-link');
+        let activePref = null;
+
+        function selectPrefecture(name) {
+            // Highlight logic
+            const prefs = document.querySelectorAll('.prefecture');
+            prefs.forEach(p => {
+                if (p.getAttribute('data-name') === name) {
+                    p.classList.add('active');
+                } else {
+                    p.classList.remove('active');
+                }
+            });
+
+            // Update Data
+            const data = prefData[name];
+            if (!data) return;
+
+            placeholder.style.display = 'none';
+            content.classList.remove('visible');
+
+            // Slight delay for fade effect
+            setTimeout(() => {
+                prefNameEl.textContent = name;
+
+                // Clear and populate goods
+                goodsListEl.innerHTML = '';
+                data.goods.forEach(good => {
+                    const badge = document.createElement('span');
+                    badge.className = 'badge';
+                    badge.textContent = good;
+                    goodsListEl.appendChild(badge);
+                });
+
+                // Update Link
+                googleLinkEl.href = `https://www.google.com/maps/search/?api=1&query=${name}`;
+
+                content.classList.add('visible');
+            }, 50);
+
+            activePref = name;
+        }
+    </script>
+
+</body>
+
+</html>
